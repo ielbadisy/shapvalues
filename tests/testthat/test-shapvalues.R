@@ -218,3 +218,21 @@ test_that("background rows are used equally often when nsim is a multiple of bg_
   expect_identical(b[c(TRUE, FALSE)], b[c(FALSE, TRUE)])
   expect_length(unique(.sv_bg_rows(5L, 4L, TRUE)), 4L)
 })
+
+test_that("wrong prediction length and unsupported forests give clear errors", {
+  f <- function(object, newdata) newdata$wt[-1]
+  expect_error(shapvalues(f, mtcars[1:3, -1], nsim = 4, nthreads = 1), "returned")
+  sv <- shapvalues(lm(mpg ~ wt, mtcars), mtcars[1:5, "wt", drop = FALSE], nsim = 10, nthreads = 1)
+  expect_identical(sv$bg_size, 5L)
+  expect_output(print(sv), "5 background rows")
+  skip_if_not_installed("ranger")
+  expect_error(shapvalues(ranger::ranger(Species ~ ., iris, num.trees = 5), iris[1:3, -5]), "probability")
+})
+
+test_that("xgb.Booster adapter keeps rows with missing values", {
+  skip_if_not_installed("xgboost")
+  x <- as.matrix(mtcars[, -1]); x[2, 3] <- NA
+  fit <- xgboost::xgb.train(list(nthread = 1), xgboost::xgb.DMatrix(x, label = mtcars$mpg), nrounds = 3)
+  sv <- shapvalues(fit, as.data.frame(x)[1:4, ], as.data.frame(x), nsim = 10, nthreads = 1, seed = 1)
+  expect_equal(unname(sv$prediction[, 1]), unname(predict(fit, x[1:4, ])), tolerance = 1e-6)
+})
