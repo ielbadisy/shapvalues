@@ -5,6 +5,18 @@
 #' batched prediction call; the marginal-contribution reduction runs in
 #' parallel C++.
 #'
+#' Each permutation is paired with one background row. The values target the
+#' interventional (marginal) SHAP values with respect to the sampled background.
+#' Three choices of `nsim` matter, with `B` the number of background rows used:
+#' \itemize{
+#'   \item `nsim < B`: a cheap approximation. Only part of the background is used.
+#'   \item `nsim` a multiple of `B`: every background row is used equally often.
+#'     Values are exact for additive models.
+#'   \item `nsim` a multiple of `2 * B`, with `antithetic = TRUE`: each permutation
+#'     and its reverse also share their background row. Values are exact for models
+#'     with interactions up to order two, and the error is much lower for others.
+#' }
+#'
 #' @param object A fitted model, or a function. If a function is supplied it is
 #'   used directly as the prediction callback (see `pred_fun`) and `X` becomes
 #'   its first data argument.
@@ -18,7 +30,8 @@
 #'   (`lm`, `glm`, `ranger`, `xgb.Booster`) or falls back to `stats::predict`.
 #' @param features Character vector of columns in `X` to attribute. Defaults to
 #'   all columns of `X` (minus survival outcome columns when detected).
-#' @param nsim Number of random feature permutations per explained row.
+#' @param nsim Number of random feature permutations per explained row. Use a
+#'   multiple of `2 * bg_size` for accurate values (see Details).
 #' @param method Estimator. Only `"permutation"` is currently implemented.
 #' @param task One of `"auto"`, `"regression"`, `"classification"`,
 #'   `"survival"`. `"auto"` inspects a probe prediction and the `times`
@@ -27,7 +40,8 @@
 #'   by, `task = "survival"`; forwarded to `pred_fun` as `times = times`.
 #' @param bg_size Number of background rows to sample from `bg`.
 #' @param antithetic If `TRUE`, permutations are drawn in reversed pairs to
-#'   reduce variance (`nsim` is rounded up to an even number).
+#'   reduce variance (`nsim` is rounded up to an even number). A pair shares its
+#'   background row when `nsim` is a multiple of `2 * bg_size`.
 #' @param interactions If `TRUE`, also estimate the pairwise SHAP interaction
 #'   matrix (one `n_feature x n_feature` matrix per explained row, stored in
 #'   `$interactions`). Single-output models only; costs `O(n_feature^2)` more
@@ -103,15 +117,8 @@ shapvalues <- function(object, X, bg = NULL, pred_fun = NULL, features = NULL,
   ## One background row per permutation, and the SAME nsim rows for every
   ## explained observation, so E[f(empty)] is identical across observations and
   ## sum_f phi[i, f] + baseline == prediction[i] holds exactly (this also gives
-  ## common random numbers across observations). When nsim >= bg_size the whole
-  ## background is tiled so the empirical mean equals the population mean;
-  ## otherwise a systematic sample of the shuffled pool keeps it close.
-  pool <- sample.int(nrow(bg))                     # shuffle once
-  if (nsim >= length(pool)) {
-    bg_idx <- rep_len(pool, nsim)
-  } else {
-    bg_idx <- pool[floor((seq_len(nsim) - 1) * length(pool) / nsim) + 1L]
-  }
+  ## common random numbers across observations). See .sv_bg_rows().
+  bg_idx <- .sv_bg_rows(nrow(bg), nsim, antithetic)
   bg_row <- rep(bg_idx, times = n_obs)
 
   ## rank of each feature within its permutation (1-based position)
@@ -190,6 +197,21 @@ shapvalues <- function(object, X, bg = NULL, pred_fun = NULL, features = NULL,
     ),
     class = "shapvalues"
   )
+}
+
+## background row of each permutation -----------------------------------------
+## - nsim < B: a systematic sample of the shuffled rows.
+## - nsim a multiple of B: every row is used equally often, so the baseline is the
+##   full background mean and additive models are exact.
+## - antithetic and nsim a multiple of 2B: a permutation and its reverse also share
+##   their row, so models with interactions up to order two are exact. Sharing at any
+##   other nsim would leave rows unequally used, which costs more than it gains.
+
+.sv_bg_rows <- function(B, nsim, antithetic) {
+  pool <- sample.int(B)
+  if (antithetic && nsim %% (2L * B) == 0L) rep(rep_len(pool, nsim %/% 2L), each = 2L)
+  else if (nsim >= B) rep_len(pool, nsim)
+  else pool[floor((seq_len(nsim) - 1) * B / nsim) + 1L]
 }
 
 ## permutation generator ------------------------------------------------------

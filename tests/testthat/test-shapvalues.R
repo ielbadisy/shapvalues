@@ -187,3 +187,34 @@ test_that("waterfall labels read 'feature = value' and tiny contributions are no
   expect_false(any(lb %in% c("+0", "-0", "+0.00", "-0.00")))
   expect_equal(.sv_signed(c(-0.0017, 3.191, 0), 5), c("-0.002", "+3.19", "0"))
 })
+
+test_that("nsim = 2 * bg_size is exact for interactions up to order two", {
+  set.seed(1)
+  X <- as.data.frame(matrix(rnorm(60), 15, 4))
+  names(X) <- letters[1:4]
+  x <- X[1:3, ]; bg <- X[4:13, ]
+  f <- function(object, newdata) with(newdata, a - b^2 + 2 * a * b + c * d)
+  m <- colMeans(bg)
+  ## closed form of the interventional value: half of each centred product difference
+  pr <- function(u, v) 0.5 * vapply(1:3, function(i)
+    x[[u]][i] * x[[v]][i] - mean(bg[[u]] * bg[[v]]) + x[[u]][i] * m[[v]] - m[[u]] * x[[v]][i], 0)
+  truth <- cbind(a = x$a - m[["a"]] + 2 * pr("a", "b"), b = mean(bg$b^2) - x$b^2 + 2 * pr("b", "a"),
+                 c = pr("c", "d"), d = pr("d", "c"))
+  for (k in c(20, 40)) {
+    sv <- shapvalues(f, x, bg, nsim = k, bg_size = 10, nthreads = 1, seed = k)
+    expect_equal(unname(sv$phi), unname(truth), tolerance = 1e-10)
+    expect_equal(unname(sv$baseline), mean(f(NULL, bg)), tolerance = 1e-10)
+  }
+  ## not exact below that budget
+  sv <- shapvalues(f, x, bg, nsim = 10, bg_size = 10, nthreads = 1, seed = 1)
+  expect_gt(max(abs(sv$phi - truth)), 1e-3)
+})
+
+test_that("background rows are used equally often when nsim is a multiple of bg_size", {
+  set.seed(1)
+  for (r in c(5, 10, 15, 20))
+    expect_equal(as.integer(table(factor(.sv_bg_rows(5L, r, TRUE), 1:5))), rep(r / 5, 5))
+  b <- .sv_bg_rows(5L, 10L, TRUE)
+  expect_identical(b[c(TRUE, FALSE)], b[c(FALSE, TRUE)])
+  expect_length(unique(.sv_bg_rows(5L, 4L, TRUE)), 4L)
+})

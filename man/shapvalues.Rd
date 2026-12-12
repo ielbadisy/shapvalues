@@ -41,7 +41,8 @@ matrix with one column per class (classification) or per time point
 \item{features}{Character vector of columns in `X` to attribute. Defaults to
 all columns of `X` (minus survival outcome columns when detected).}
 
-\item{nsim}{Number of random feature permutations per explained row.}
+\item{nsim}{Number of random feature permutations per explained row. Use a
+multiple of `2 * bg_size` for accurate values (see Details).}
 
 \item{method}{Estimator. Only `"permutation"` is currently implemented.}
 
@@ -55,7 +56,8 @@ by, `task = "survival"`; forwarded to `pred_fun` as `times = times`.}
 \item{bg_size}{Number of background rows to sample from `bg`.}
 
 \item{antithetic}{If `TRUE`, permutations are drawn in reversed pairs to
-reduce variance (`nsim` is rounded up to an even number).}
+reduce variance (`nsim` is rounded up to an even number). A pair shares its
+background row when `nsim` is a multiple of `2 * bg_size`.}
 
 \item{interactions}{If `TRUE`, also estimate the pairwise SHAP interaction
 matrix (one `n_feature x n_feature` matrix per explained row, stored in
@@ -83,6 +85,19 @@ Sampling (permutation) estimator of Shapley additive explanations for the
 predictions of any supervised model. All coalition rows are scored in one
 batched prediction call; the marginal-contribution reduction runs in
 parallel C++.
+}
+\details{
+Each permutation is paired with one background row. The values target the
+interventional (marginal) SHAP values with respect to the sampled background.
+Three choices of `nsim` matter, with `B` the number of background rows used:
+\itemize{
+  \item `nsim < B`: a cheap approximation. Only part of the background is used.
+  \item `nsim` a multiple of `B`: every background row is used equally often.
+    Values are exact for additive models.
+  \item `nsim` a multiple of `2 * B`, with `antithetic = TRUE`: each permutation
+    and its reverse also share their background row. Values are exact for models
+    with interactions up to order two, and the error is much lower for others.
+}
 }
 \examples{
 fit <- lm(mpg ~ ., data = mtcars)
