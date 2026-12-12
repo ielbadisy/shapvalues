@@ -146,9 +146,15 @@ plot(svb, type = "beeswarm", max_features = 6, title = "style = \"shapvalues\"")
 plot(svb, type = "beeswarm", max_features = 6, title = "style = \"plasma\"", style = "plasma")
 ```
 
-## Benchmark
+## Speed and accuracy
 
-`shapvalues` is the fastest model-agnostic SHAP estimator on CRAN in the tests
-under `inst/benchmarks/` (3-6x faster than `fastshap`, 10-25x faster than
-`kernelshap`, at accuracy on par with `fastshap`). Run
-`Rscript inst/benchmarks/bench-shapvalues.R` to reproduce.
+With `nsim = 2 * bg_size`, SHAP values are exact for models with interactions up to order two.
+We compared packages on three models (gradient boosting, a neural network, and a parametric survival
+model) with 10 and 14 features, 100 background rows, and one thread:
+
+* The default settings of `kernelshap` took about 3 to 11 times as long. Their error was similar for
+  two models, and lower for the neural network.
+* With up to about eight features, `kernelshap` gives exact values in similar time. Prefer it there.
+* For tree ensembles, `treeshap` is faster, if path-dependent values are acceptable.
+* Memory grows with the number of explained rows. Explain large data in blocks, with the same `bg`
+  and `seed`.

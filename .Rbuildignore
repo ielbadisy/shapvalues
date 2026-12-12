@@ -6,5 +6,4 @@
 ^README\.Rmd$
 ^LICENSE\.md$
 ^\.Rproj\.user$
-^inst/benchmarks/.*-run\.log$
 ^\.[^/]*$
