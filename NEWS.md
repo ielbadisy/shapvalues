@@ -11,6 +11,7 @@
 * `ranger` classification forests without `probability = TRUE` and survival forests without `pred_fun`
   now stop with a clear message. The former were explained as a regression on class codes (bug fix).
 * The built-in function for `xgb.Booster` keeps rows with missing values (bug fix).
+* The README reports an updated comparison with other packages. The old benchmark in `inst/benchmarks/` is removed.
 
 # shapvalues 0.1.6
 
