@@ -1,3 +1,11 @@
+# shapvalues 0.2.0
+
+* When `nsim` is a multiple of `2 * bg_size` and `antithetic = TRUE`, a permutation and its
+  reverse now share their background row. SHAP values are then exact for models with interactions
+  up to order two, and more accurate for other models, at no extra cost. SHAP values change only
+  for these values of `nsim`. All other settings give the same values as before.
+* `?shapvalues` explains how to choose `nsim` relative to `bg_size`.
+
 # shapvalues 0.1.6
 
 * `svtable()` failed with "conflicting types" when the explained data mixed integer and double
