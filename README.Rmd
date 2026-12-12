@@ -26,8 +26,8 @@ regression, binary and multiclass classification, and right-censored survival
 analysis with time-dependent attributions.
 
 The sampling (permutation) estimator is used: every coalition prediction is
-issued in **one batched call**, and the marginal-contribution reduction runs
-in parallel C++ via `RcppParallel`. Pairwise interaction values are available.
+issued in **large blocks** that are built and reduced in C++. Exact values
+(`method = "exact"`) and pairwise interaction values are available.
 Alongside the familiar plots, the package ships three opinionated multivariate
 views and one colour system with selectable styles.
 

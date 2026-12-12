@@ -1,9 +1,8 @@
 #' Compute SHAP values
 #'
 #' Sampling (permutation) estimator of Shapley additive explanations for the
-#' predictions of any supervised model. All coalition rows are scored in one
-#' batched prediction call; the marginal-contribution reduction runs in
-#' parallel C++.
+#' predictions of any supervised model, or exact values by enumeration. Rows are
+#' scored in large blocks, built and reduced in C++.
 #'
 #' Each permutation is paired with one background row. The values target the
 #' interventional (marginal) SHAP values with respect to the sampled background.
@@ -22,6 +21,9 @@
 #' A logistic regression without interactions is additive on the log-odds scale, not on
 #' the probability scale.
 #'
+#' The background rows and the explained rows are predicted once, so one explained row costs
+#' about `nsim * (p - 1)` predictions for `p` features.
+#'
 #' @param object A fitted model, or a function. If a function is supplied it is
 #'   used directly as the prediction callback (see `pred_fun`) and `X` becomes
 #'   its first data argument.
@@ -36,9 +38,12 @@
 #' @param features Character vector of columns in `X` to attribute. Defaults to
 #'   all columns of `X`. For survival (`times` or `task` set), columns named `time`,
 #'   `status`, `event`, or `Surv` are left out.
-#' @param nsim Number of random feature permutations per explained row. Use a
-#'   multiple of `2 * bg_size` (with at least `bg_size` rows in `bg`) for accurate values (see Details).
-#' @param method Estimator. Only `"permutation"` is currently implemented.
+#' @param nsim Number of random feature permutations per explained row. `NULL` (default)
+#'   uses twice the number of background rows, see Details. Larger multiples of it reduce
+#'   the error further, for example four times this value.
+#' @param method `"permutation"` samples feature orders. `"exact"` evaluates all subsets of the
+#'   features over all background rows, without sampling error. Its cost doubles with each
+#'   feature, so it suits up to about 10 features (at most 16). It ignores `nsim`.
 #' @param task One of `"auto"`, `"regression"`, `"classification"`,
 #'   `"survival"`. `"auto"` inspects a probe prediction and the `times`
 #'   argument.
@@ -56,7 +61,10 @@
 #' @param nthreads Number of C++ threads for the reduction. `NULL` uses the
 #'   'RcppParallel' default.
 #' @param seed Optional integer seed for permutation and background sampling.
-#' @param verbose If `TRUE`, report batch size and timing.
+#' @param verbose If `TRUE`, report the number of rows scored and timing.
+#' @param max_rows Largest number of rows passed to the prediction function at once.
+#'   Explained rows are processed in blocks of at most this size, with at least one
+#'   explained row per block. It limits memory use and does not change the results.
 #'
 #' @return An object of class `"shapvalues"`: a list with
 #'   \item{phi}{numeric array `n_obs x n_feature x n_output` of attributions
@@ -80,11 +88,11 @@
 #'
 #' @export
 shapvalues <- function(object, X, bg = NULL, pred_fun = NULL, features = NULL,
-                       nsim = 50L, method = c("permutation"),
+                       nsim = NULL, method = c("permutation", "exact"),
                        task = c("auto", "regression", "classification", "survival"),
                        times = NULL, bg_size = 100L, antithetic = TRUE,
                        interactions = FALSE, nthreads = NULL, seed = NULL,
-                       verbose = FALSE) {
+                       verbose = FALSE, max_rows = 8192L) {
   method <- match.arg(method)
   task <- match.arg(task)
   if (is.function(object)) {
@@ -96,9 +104,7 @@ shapvalues <- function(object, X, bg = NULL, pred_fun = NULL, features = NULL,
     set.seed(seed)
     if (!is.null(old_seed)) on.exit(assign(".Random.seed", old_seed, .GlobalEnv), add = TRUE)
   }
-  if (!is.null(nthreads)) {
-    RcppParallel::setThreadOptions(numThreads = max(1L, as.integer(nthreads)))
-  }
+  threads <- if (is.null(nthreads)) -1L else max(1L, as.integer(nthreads))
 
   X <- .sv_as_df(X)
   pf <- .sv_resolve_pred_fun(object, pred_fun)
@@ -111,70 +117,69 @@ shapvalues <- function(object, X, bg = NULL, pred_fun = NULL, features = NULL,
   bg_size <- min(as.integer(bg_size), nrow(bg))
   bg <- bg[sample.int(nrow(bg), bg_size), , drop = FALSE]
 
-  nsim <- as.integer(nsim)
+  nsim <- if (is.null(nsim)) 2L * nrow(bg) else as.integer(nsim)
   if (nsim < 1L) stop("`nsim` must be >= 1.", call. = FALSE)
   if (antithetic && nsim %% 2L == 1L) nsim <- nsim + 1L
+  exact <- method == "exact"
+  if (exact && length(features) > 16L)
+    stop("`method = \"exact\"` allows at most 16 features.", call. = FALSE)
 
   n_obs <- nrow(X)
   p <- length(features)
-  L <- p + 1L
-  nblk <- n_obs * nsim
+  ## One background row per permutation, and the same nsim rows for every explained
+  ## observation, so the baseline is common and sum_f phi[i, f] + baseline equals
+  ## prediction[i] exactly. See .sv_bg_rows().
+  bg_idx <- if (exact) seq_len(nrow(bg)) else .sv_bg_rows(nrow(bg), nsim, antithetic)
+  used <- sort(unique(bg_idx)); bg_row <- match(bg_idx, used) - 1L
 
-  ## permutations: (n_obs * nsim) x p, 0-based feature indices into `features`
-  perm_order <- .sv_permutations(n_obs, nsim, p, antithetic)
-  ## One background row per permutation, and the SAME nsim rows for every
-  ## explained observation, so E[f(empty)] is identical across observations and
-  ## sum_f phi[i, f] + baseline == prediction[i] holds exactly (this also gives
-  ## common random numbers across observations). See .sv_bg_rows().
-  bg_idx <- .sv_bg_rows(nrow(bg), nsim, antithetic)
-  bg_row <- rep(bg_idx, times = n_obs)
-
-  ## rank of each feature within its permutation (1-based position)
-  rank_of <- matrix(0L, nrow = nblk, ncol = p)
-  seqblk <- seq_len(nblk)
-  for (k in seq_len(p)) rank_of[cbind(seqblk, perm_order[, k] + 1L)] <- k
-
-  ## batched coalition rows: N = nblk * L
-  within <- rep.int(0:p, nblk)                    # coalition step per row
-  blk_of <- rep(seqblk, each = L)                 # block index per row
-  obs_of <- ((blk_of - 1L) %/% nsim) + 1L
-
-  batch <- bg[bg_row[blk_of], , drop = FALSE]     # start: all-background
-  rownames(batch) <- NULL
-  for (j in seq_len(p)) {
-    fcol <- features[j]
-    on <- within >= rank_of[blk_of, j]            # feature j switched on
-    if (any(on)) batch[[fcol]][on] <- X[[fcol]][obs_of[on]]
+  predict1 <- function(newdata) {
+    det <- .sv_detect_task(.sv_predict(pf, object, newdata, times, task), task, times)
+    if (nrow(det$preds) != nrow(newdata))
+      stop(sprintf("the prediction function returned %d rows for %d rows of data.", nrow(det$preds),
+                   nrow(newdata)), call. = FALSE)
+    det
   }
-
-  if (verbose) message(sprintf("shapvalues: %d coalition rows (%d obs x %d perms x %d)",
-                               nrow(batch), n_obs, nsim, L))
-
+  ## background rows, and explained rows, are predicted once
   t0 <- proc.time()[["elapsed"]]
-  preds <- .sv_predict(pf, object, batch, times, task)
-  det <- .sv_detect_task(preds, task, times)
-  task <- det$task
-  preds <- det$preds
-  if (nrow(preds) != nrow(batch))
-    stop(sprintf("the prediction function returned %d rows for %d rows of data.", nrow(preds), nrow(batch)),
-         call. = FALSE)
-  n_out <- ncol(preds)
+  all_cols <- setequal(features, names(bg))       # else unexplained columns keep background values
+  ends <- bg[used, , drop = FALSE]
+  if (all_cols) ends <- rbind(ends, X[names(bg)])
+  rownames(ends) <- NULL
+  det <- predict1(ends)
+  task <- det$task; n_out <- ncol(det$preds)
+  f0 <- det$preds[seq_along(used), , drop = FALSE]
+  f1 <- det$preds[-seq_along(used), , drop = FALSE]
 
-  phi <- shap_reduce_cpp(preds, perm_order, n_obs = n_obs, nsim = nsim,
-                         p = p, n_out = n_out)
-  baseline <- shap_baseline_cpp(preds, n_obs = n_obs, nsim = nsim, p = p)
+  out_names <- .sv_output_names(det$preds, task, times)
+  phi <- numeric(n_obs * p * n_out)
+  bgu <- bg[used, , drop = FALSE]
+  ## unit: what is never split between two calls, an explained row (permutation) or a pair of an
+  ## explained and a background row (exact), with `size` rows to predict per unit
+  K <- if (all_cols) p - 1L else p                # permutation steps that need predictions
+  M <- 2^p - 1 - all_cols                         # subsets that need predictions
+  size <- if (exact) M else nsim * K
+  units <- if (exact) as.numeric(n_obs) * nrow(bgu) else n_obs
+  per <- max(1, max_rows %/% max(size, 1))
+  if (verbose) message(sprintf("shapvalues: %.0f rows to predict in %.0f blocks", units * size, ceiling(units / per)))
+  for (first in seq(0, units - 1, by = per)) {
+    n <- min(per, units - first)
+    if (!exact) perm <- shap_perms_cpp(n * nsim, p, antithetic)
+    mid <- if (size == 0) matrix(0, 0L, n_out)
+           else predict1(if (exact) .sv_subsets(X, bgu, features, first, n, M)
+                         else .sv_coalitions(X, bgu, features, perm, bg_row, first, n, K))$preds
+    if (ncol(mid) != n_out) stop("the prediction function changed its number of outputs.", call. = FALSE)
+    if (exact) shap_exact_reduce_cpp(phi, mid, f0, f1, p, n_obs, nrow(bgu), first, n, M)
+    else shap_reduce_cpp(phi, mid, f0, f1, perm, bg_row, first, n, n_obs, K, threads)
+  }
   if (verbose) message(sprintf("shapvalues: done in %.2fs", proc.time()[["elapsed"]] - t0))
 
-  ## model prediction for each explained row = last (all-on) coalition row
-  full_rows <- (seqblk - 1L) * L + L
-  pred_full <- preds[full_rows, , drop = FALSE]
-  pred_obs <- rowsum(pred_full, group = obs_of[full_rows], reorder = FALSE) / nsim
-  rownames(pred_obs) <- NULL
-
-  out_names <- .sv_output_names(preds, det$task, times)
+  dim(phi) <- c(n_obs, p, n_out)
   dimnames(phi) <- list(rownames(X), features, out_names)
+  baseline <- colMeans(f0[bg_row + 1L, , drop = FALSE])
+  ## with unexplained columns, the average prediction over the background rows
+  pred_obs <- if (all_cols) f1 else matrix(apply(phi, c(1, 3), sum), n_obs) + rep(baseline, each = n_obs)
+  dimnames(pred_obs) <- list(NULL, out_names)
   names(baseline) <- out_names
-  colnames(pred_obs) <- out_names
 
   inter <- NULL
   if (isTRUE(interactions)) {
@@ -185,7 +190,7 @@ shapvalues <- function(object, X, bg = NULL, pred_fun = NULL, features = NULL,
     phi_mat <- matrix(phi[, , 1L], nrow = dim(phi)[1L],
                       dimnames = list(NULL, features))
     inter <- .sv_interactions(pf, object, X, bg, features,
-                              phi_mat = phi_mat, nsim = nsim)
+                              phi_mat = phi_mat, nsim = nsim, max_rows = max_rows)
   }
 
   structure(
@@ -202,7 +207,7 @@ shapvalues <- function(object, X, bg = NULL, pred_fun = NULL, features = NULL,
       method = method,
       outputs = out_names,
       times = if (identical(task, "survival")) times else NULL,
-      nsim = nsim,
+      nsim = if (exact) NA_integer_ else nsim,
       bg_size = nrow(bg),
       interactions = inter,
       call = match.call()
@@ -226,25 +231,43 @@ shapvalues <- function(object, X, bg = NULL, pred_fun = NULL, features = NULL,
   else pool[floor((seq_len(nsim) - 1) * B / nsim) + 1L]
 }
 
-## permutation generator ------------------------------------------------------
+## rows to predict in one block -------------------------------------------------
+## Layouts in src/shap_reduce.cpp. Columns of equal type are built in C++ (`fast`), the
+## others by assignment in R (`on`: rows that take the explained value), which converts.
 
-.sv_permutations <- function(n_obs, nsim, p, antithetic) {
-  nblk <- n_obs * nsim
-  po <- matrix(0L, nrow = nblk, ncol = p)
-  if (p == 1L) return(po)  # single feature: order is trivial
-  if (antithetic) {
-    half <- nsim %/% 2L
-    for (i in seq_len(n_obs)) {
-      for (h in seq_len(half)) {
-        ord <- sample.int(p) - 1L
-        r1 <- (i - 1L) * nsim + (2L * h - 1L)
-        r2 <- (i - 1L) * nsim + (2L * h)
-        po[r1, ] <- ord
-        po[r2, ] <- rev(ord)
-      }
+.sv_rows <- function(X, bg, features, n_row, fast, on, obs, bgr) {
+  col1 <- function(nm) {
+    j <- match(nm, features, 0L) - 1L
+    b <- bg[[nm]]; x <- if (j < 0L) b[rep_len(1L, nrow(X))] else X[[nm]]
+    if (is.integer(x) && is.double(b) && is.null(attributes(x)) && is.null(attributes(b))) x <- as.double(x)
+    if (typeof(x) == typeof(b) && identical(attributes(x), attributes(b)) && is.null(dim(b)) &&
+        typeof(b) %in% c("double", "integer", "logical", "character")) {
+      out <- fast(x, b, j)
+      attributes(out) <- attributes(b)
+      return(out)
     }
-  } else {
-    for (r in seq_len(nblk)) po[r, ] <- sample.int(p) - 1L
+    out <- b[bgr()]
+    if (j >= 0L) { w <- on(j); out[w] <- x[obs()[w]] }
+    out
   }
-  po
+  structure(lapply(stats::setNames(nm = names(bg)), col1), class = "data.frame",
+            row.names = .set_row_names(n_row))
+}
+
+.sv_coalitions <- function(X, bg, features, perm, bg_row, first, n, K) {
+  step <- shap_steps_cpp(perm); nsim <- length(bg_row)
+  .sv_rows(X, bg, features, n * nsim * K,
+           fast = function(x, b, j) shap_column_cpp(x, b, step, j, bg_row, first, n, K),
+           on = function(j) rep.int(seq_len(K), n * nsim) >= rep(step[j + 1L, ], each = K),
+           obs = function() first + rep(seq_len(n), each = nsim * K),
+           bgr = function() rep(rep(bg_row + 1L, each = K), n))
+}
+
+.sv_subsets <- function(X, bg, features, first, n, M) {
+  B <- nrow(bg); u <- first + seq_len(n) - 1
+  .sv_rows(X, bg, features, n * M,
+           fast = function(x, b, j) shap_exact_column_cpp(x, b, j, B, first, n, M),
+           on = function(j) rep.int(bitwAnd(seq_len(M), bitwShiftL(1L, j)) > 0L, n),
+           obs = function() rep(u %/% B + 1, each = M),
+           bgr = function() rep(u %% B + 1, each = M))
 }

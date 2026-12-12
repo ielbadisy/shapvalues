@@ -8,8 +8,8 @@
 Estimates SHAP values for any supervised model via a single prediction
 callback. Regression, binary and multiclass classification, and
 right-censored survival (time-dependent SHAP) are supported. The sampling
-(permutation) estimator is used: coalition predictions are issued in one
-batched call and reduced to attributions in parallel C++.
+(permutation) estimator is used: predictions are issued in large blocks and
+reduced to attributions in C++. Exact values are available for few features.
 }
 \section{Entry points}{
 

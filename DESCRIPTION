@@ -8,9 +8,9 @@ Description: Computes Shapley additive explanations (SHAP) for the predictions o
     regression, binary and multiclass classification, and right-censored
     survival analysis with time-dependent attributions. The sampling
     (permutation) estimator of Strumbelj and Kononenko (2014)
-    <doi:10.1007/s10115-013-0679-x> is used, with all coalition predictions
-    issued in one batched call and the marginal-contribution reduction run in
-    parallel 'C++' via 'RcppParallel'. Pairwise interaction values are
+    <doi:10.1007/s10115-013-0679-x> is used, with reversed pairs of
+    permutations, rows scored in large blocks, and compiled code in 'C++'. Exact values by
+    enumeration are available for few features. Pairwise interaction values are
     available. A native 'ggplot2' layer provides the usual beeswarm,
     importance, waterfall, dependence and time-curve plots, plus opinionated
     multivariate views (an attribution compass with an explanation

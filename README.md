@@ -15,11 +15,11 @@ callback. It covers regression, binary and multiclass classification,
 and right-censored survival analysis with time-dependent attributions.
 
 The sampling (permutation) estimator is used: every coalition prediction
-is issued in **one batched call**, and the marginal-contribution
-reduction runs in parallel C++ via `RcppParallel`. Pairwise interaction
-values are available. Alongside the familiar plots, the package ships
-three opinionated multivariate views and one colour system with
-selectable styles.
+is issued in **large blocks** that are built and reduced in C++. Exact
+values (`method = "exact"`) and pairwise interaction values are
+available. Alongside the familiar plots, the package ships three
+opinionated multivariate views and one colour system with selectable
+styles.
 
 ## Installation
 
@@ -41,18 +41,18 @@ sv
 #>   method   : permutation (nsim = 100, 32 background rows)
 #>   explained: 32 obs x 10 features
 #>   top features by mean|SHAP|:
-#>     wt                   2.716
-#>     disp                 1.448
-#>     am                   1.222
-#>     hp                   1.212
-#>     qsec                 1.13
+#>     wt                   2.717
+#>     disp                 1.45
+#>     am                   1.218
+#>     hp                   1.213
+#>     qsec                 1.129
 ```
 
 Local accuracy holds exactly for the Monte Carlo estimate:
 
 ``` r
 max(abs(rowSums(sv$phi) + sv$baseline - sv$prediction[, 1]))
-#> [1] 2.380318e-13
+#> [1] 7.105427e-15
 ```
 
 ## A larger model for the gallery
