@@ -6,7 +6,7 @@ print.shapvalues <- function(x, ...) {
   d <- dim(arr)
   cat("<shapvalues>\n")
   cat(sprintf("  task     : %s\n", x$task))
-  cat(sprintf("  method   : %s (nsim = %d)\n", x$method, x$nsim))
+  cat(sprintf("  method   : %s (nsim = %d, %d background rows)\n", x$method, x$nsim, x$bg_size))
   cat(sprintf("  explained: %d obs x %d features\n", d[1], d[2]))
   if (d[3] > 1L)
     cat(sprintf("  outputs  : %d (%s)\n", d[3],

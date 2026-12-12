@@ -5,6 +5,12 @@
   up to order two, and more accurate for other models, at no extra cost. SHAP values change only
   for these values of `nsim`. All other settings give the same values as before.
 * `?shapvalues` explains how to choose `nsim` relative to `bg_size`.
+* The returned object has a `bg_size` element, the number of background rows used, and `print()` shows it.
+* `shapvalues()` stops with a clear message when the prediction function returns the wrong number of
+  rows. Before, it read outside the predictions (bug fix).
+* `ranger` classification forests without `probability = TRUE` and survival forests without `pred_fun`
+  now stop with a clear message. The former were explained as a regression on class codes (bug fix).
+* The built-in function for `xgb.Booster` keeps rows with missing values (bug fix).
 
 # shapvalues 0.1.6
 

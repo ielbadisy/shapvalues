@@ -39,10 +39,11 @@ matrix with one column per class (classification) or per time point
 (`lm`, `glm`, `ranger`, `xgb.Booster`) or falls back to `stats::predict`.}
 
 \item{features}{Character vector of columns in `X` to attribute. Defaults to
-all columns of `X` (minus survival outcome columns when detected).}
+all columns of `X`. For survival (`times` or `task` set), columns named `time`,
+`status`, `event`, or `Surv` are left out.}
 
 \item{nsim}{Number of random feature permutations per explained row. Use a
-multiple of `2 * bg_size` for accurate values (see Details).}
+multiple of `2 * bg_size` (with at least `bg_size` rows in `bg`) for accurate values (see Details).}
 
 \item{method}{Estimator. Only `"permutation"` is currently implemented.}
 
@@ -53,7 +54,8 @@ argument.}
 \item{times}{Numeric vector of evaluation times. Required for, and only used
 by, `task = "survival"`; forwarded to `pred_fun` as `times = times`.}
 
-\item{bg_size}{Number of background rows to sample from `bg`.}
+\item{bg_size}{Number of background rows to sample from `bg`. All rows are used
+when `bg` has fewer.}
 
 \item{antithetic}{If `TRUE`, permutations are drawn in reversed pairs to
 reduce variance (`nsim` is rounded up to an even number). A pair shares its
@@ -78,6 +80,7 @@ An object of class `"shapvalues"`: a list with
   \item{baseline}{length-`n_output` vector `E[f(x)]` over the background.}
   \item{prediction}{`n_obs x n_output` matrix of model predictions for `X`.}
   \item{feature_values}{the explained rows, `X[, features]`.}
+  \item{bg_size}{number of background rows used.}
   \item{features, task, method, outputs, times}{metadata.}
 }
 \description{
@@ -89,15 +92,20 @@ parallel C++.
 \details{
 Each permutation is paired with one background row. The values target the
 interventional (marginal) SHAP values with respect to the sampled background.
-Three choices of `nsim` matter, with `B` the number of background rows used:
+Three choices of `nsim` matter. `B` is the number of background rows actually used,
+the smaller of `bg_size` and `nrow(bg)`; `print()` shows it.
 \itemize{
   \item `nsim < B`: a cheap approximation. Only part of the background is used.
   \item `nsim` a multiple of `B`: every background row is used equally often.
-    Values are exact for additive models.
+    Values are exact for additive models. An odd `nsim`
+    is rounded up when `antithetic = TRUE`, so for odd `B` use `2 * B`.
   \item `nsim` a multiple of `2 * B`, with `antithetic = TRUE`: each permutation
     and its reverse also share their background row. Values are exact for models
     with interactions up to order two, and the error is much lower for others.
 }
+Additivity and interactions refer to the scale returned by the prediction function.
+A logistic regression without interactions is additive on the log-odds scale, not on
+the probability scale.
 }
 \examples{
 fit <- lm(mpg ~ ., data = mtcars)

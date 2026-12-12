@@ -50,6 +50,10 @@
     stop("supply `pred_fun` when `object` is not a fitted model.", call. = FALSE)
   cls <- class(object)
   if (inherits(object, "ranger")) {
+    if (object$treetype == "Classification")
+      stop("fit the forest with `probability = TRUE`, or supply `pred_fun`.", call. = FALSE)
+    if (object$treetype == "Survival")
+      stop("supply `pred_fun` for a survival forest; see the Survival section of the vignette.", call. = FALSE)
     return(function(object, newdata, ...) {
       pr <- stats::predict(object, data = newdata)$predictions
       pr
@@ -57,7 +61,8 @@
   }
   if (inherits(object, "xgb.Booster")) {
     return(function(object, newdata, ...) {
-      m <- if (is.matrix(newdata)) newdata else stats::model.matrix(~ . - 1, newdata)
+      m <- if (is.matrix(newdata)) newdata else stats::model.matrix(~ . - 1,
+        stats::model.frame(~ . - 1, newdata, na.action = stats::na.pass))
       stats::predict(object, m)
     })
   }

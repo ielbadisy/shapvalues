@@ -7,15 +7,20 @@
 #'
 #' Each permutation is paired with one background row. The values target the
 #' interventional (marginal) SHAP values with respect to the sampled background.
-#' Three choices of `nsim` matter, with `B` the number of background rows used:
+#' Three choices of `nsim` matter. `B` is the number of background rows actually used,
+#' the smaller of `bg_size` and `nrow(bg)`; `print()` shows it.
 #' \itemize{
 #'   \item `nsim < B`: a cheap approximation. Only part of the background is used.
 #'   \item `nsim` a multiple of `B`: every background row is used equally often.
-#'     Values are exact for additive models.
+#'     Values are exact for additive models. An odd `nsim`
+#'     is rounded up when `antithetic = TRUE`, so for odd `B` use `2 * B`.
 #'   \item `nsim` a multiple of `2 * B`, with `antithetic = TRUE`: each permutation
 #'     and its reverse also share their background row. Values are exact for models
 #'     with interactions up to order two, and the error is much lower for others.
 #' }
+#' Additivity and interactions refer to the scale returned by the prediction function.
+#' A logistic regression without interactions is additive on the log-odds scale, not on
+#' the probability scale.
 #'
 #' @param object A fitted model, or a function. If a function is supplied it is
 #'   used directly as the prediction callback (see `pred_fun`) and `X` becomes
@@ -29,16 +34,18 @@
 #'   (survival). If `NULL`, a callback is chosen from the class of `object`
 #'   (`lm`, `glm`, `ranger`, `xgb.Booster`) or falls back to `stats::predict`.
 #' @param features Character vector of columns in `X` to attribute. Defaults to
-#'   all columns of `X` (minus survival outcome columns when detected).
+#'   all columns of `X`. For survival (`times` or `task` set), columns named `time`,
+#'   `status`, `event`, or `Surv` are left out.
 #' @param nsim Number of random feature permutations per explained row. Use a
-#'   multiple of `2 * bg_size` for accurate values (see Details).
+#'   multiple of `2 * bg_size` (with at least `bg_size` rows in `bg`) for accurate values (see Details).
 #' @param method Estimator. Only `"permutation"` is currently implemented.
 #' @param task One of `"auto"`, `"regression"`, `"classification"`,
 #'   `"survival"`. `"auto"` inspects a probe prediction and the `times`
 #'   argument.
 #' @param times Numeric vector of evaluation times. Required for, and only used
 #'   by, `task = "survival"`; forwarded to `pred_fun` as `times = times`.
-#' @param bg_size Number of background rows to sample from `bg`.
+#' @param bg_size Number of background rows to sample from `bg`. All rows are used
+#'   when `bg` has fewer.
 #' @param antithetic If `TRUE`, permutations are drawn in reversed pairs to
 #'   reduce variance (`nsim` is rounded up to an even number). A pair shares its
 #'   background row when `nsim` is a multiple of `2 * bg_size`.
@@ -57,6 +64,7 @@
 #'   \item{baseline}{length-`n_output` vector `E[f(x)]` over the background.}
 #'   \item{prediction}{`n_obs x n_output` matrix of model predictions for `X`.}
 #'   \item{feature_values}{the explained rows, `X[, features]`.}
+#'   \item{bg_size}{number of background rows used.}
 #'   \item{features, task, method, outputs, times}{metadata.}
 #'
 #' @references Strumbelj, E. and Kononenko, I. (2014). Explaining prediction
@@ -147,6 +155,9 @@ shapvalues <- function(object, X, bg = NULL, pred_fun = NULL, features = NULL,
   det <- .sv_detect_task(preds, task, times)
   task <- det$task
   preds <- det$preds
+  if (nrow(preds) != nrow(batch))
+    stop(sprintf("the prediction function returned %d rows for %d rows of data.", nrow(preds), nrow(batch)),
+         call. = FALSE)
   n_out <- ncol(preds)
 
   phi <- shap_reduce_cpp(preds, perm_order, n_obs = n_obs, nsim = nsim,
@@ -192,6 +203,7 @@ shapvalues <- function(object, X, bg = NULL, pred_fun = NULL, features = NULL,
       outputs = out_names,
       times = if (identical(task, "survival")) times else NULL,
       nsim = nsim,
+      bg_size = nrow(bg),
       interactions = inter,
       call = match.call()
     ),
@@ -204,8 +216,8 @@ shapvalues <- function(object, X, bg = NULL, pred_fun = NULL, features = NULL,
 ## - nsim a multiple of B: every row is used equally often, so the baseline is the
 ##   full background mean and additive models are exact.
 ## - antithetic and nsim a multiple of 2B: a permutation and its reverse also share
-##   their row, so models with interactions up to order two are exact. Sharing at any
-##   other nsim would leave rows unequally used, which costs more than it gains.
+##   their row, so models with interactions up to order two are exact. At any other
+##   nsim, sharing would halve the number of distinct rows or leave rows unequally used.
 
 .sv_bg_rows <- function(B, nsim, antithetic) {
   pool <- sample.int(B)
