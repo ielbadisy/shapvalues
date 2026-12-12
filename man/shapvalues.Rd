@@ -10,8 +10,8 @@ shapvalues(
   bg = NULL,
   pred_fun = NULL,
   features = NULL,
-  nsim = 50L,
-  method = c("permutation"),
+  nsim = NULL,
+  method = c("permutation", "exact"),
   task = c("auto", "regression", "classification", "survival"),
   times = NULL,
   bg_size = 100L,
@@ -19,7 +19,8 @@ shapvalues(
   interactions = FALSE,
   nthreads = NULL,
   seed = NULL,
-  verbose = FALSE
+  verbose = FALSE,
+  max_rows = 8192L
 )
 }
 \arguments{
@@ -42,10 +43,13 @@ matrix with one column per class (classification) or per time point
 all columns of `X`. For survival (`times` or `task` set), columns named `time`,
 `status`, `event`, or `Surv` are left out.}
 
-\item{nsim}{Number of random feature permutations per explained row. Use a
-multiple of `2 * bg_size` (with at least `bg_size` rows in `bg`) for accurate values (see Details).}
+\item{nsim}{Number of random feature permutations per explained row. `NULL` (default)
+uses twice the number of background rows, see Details. Larger multiples of it reduce
+the error further, for example four times this value.}
 
-\item{method}{Estimator. Only `"permutation"` is currently implemented.}
+\item{method}{`"permutation"` samples feature orders. `"exact"` evaluates all subsets of the
+features over all background rows, without sampling error. Its cost doubles with each
+feature, so it suits up to about 10 features (at most 16). It ignores `nsim`.}
 
 \item{task}{One of `"auto"`, `"regression"`, `"classification"`,
 `"survival"`. `"auto"` inspects a probe prediction and the `times`
@@ -71,7 +75,11 @@ predictions.}
 
 \item{seed}{Optional integer seed for permutation and background sampling.}
 
-\item{verbose}{If `TRUE`, report batch size and timing.}
+\item{verbose}{If `TRUE`, report the number of rows scored and timing.}
+
+\item{max_rows}{Largest number of rows passed to the prediction function at once.
+Explained rows are processed in blocks of at most this size, with at least one
+explained row per block. It limits memory use and does not change the results.}
 }
 \value{
 An object of class `"shapvalues"`: a list with
@@ -85,9 +93,8 @@ An object of class `"shapvalues"`: a list with
 }
 \description{
 Sampling (permutation) estimator of Shapley additive explanations for the
-predictions of any supervised model. All coalition rows are scored in one
-batched prediction call; the marginal-contribution reduction runs in
-parallel C++.
+predictions of any supervised model, or exact values by enumeration. Rows are
+scored in large blocks, built and reduced in C++.
 }
 \details{
 Each permutation is paired with one background row. The values target the
@@ -106,6 +113,9 @@ the smaller of `bg_size` and `nrow(bg)`; `print()` shows it.
 Additivity and interactions refer to the scale returned by the prediction function.
 A logistic regression without interactions is additive on the log-odds scale, not on
 the probability scale.
+
+The background rows and the explained rows are predicted once, so one explained row costs
+about `nsim * (p - 1)` predictions for `p` features.
 }
 \examples{
 fit <- lm(mpg ~ ., data = mtcars)

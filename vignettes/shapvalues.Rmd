@@ -121,10 +121,10 @@ matches the closed form to machine precision.
 
 ## Cost and batching
 
-One explained observation costs $M (p + 1)$ predictions; a data set of $n$
-rows costs $n M (p + 1)$. Rather than issue them one at a time, `shapvalues`
-builds the entire $n M (p + 1) \times p$ design of coalition rows and calls
-`pred_fun` once. The C++ reduction then forms the $M$ telescoping differences
+The first and last step of every permutation, the background row and the explained
+row, are predicted once. One explained observation then costs $M (p - 1)$ predictions.
+`shapvalues` builds these rows for many observations at once, in blocks of at most
+`max_rows` rows, and calls `pred_fun` once per block. The C++ reduction then forms the $M$ telescoping differences
 per observation and averages them, parallelised over observations (and over
 outputs for multi-output models) with `nthreads` threads.
 
@@ -220,7 +220,7 @@ v\big(S \cup \{i, j\}\big) - v\big(S \cup \{i\}\big)
 $$
 where $s$ is uniform on $\{0, \dots, p - 2\}$ and, given $s$, the set $S$ is a
 uniform size-$s$ subset of $F \setminus \{i, j\}$. The four coalitions per
-sample are scored together in the shared batched call. The diagonal is set to
+sample are scored together, in blocks. The diagonal is set to
 the residual main effect,
 $$
 \Phi_{ii} \;=\; \phi_i - \sum_{j \neq i} \Phi_{ij},
@@ -335,13 +335,14 @@ plot(svb, type = "beeswarm", max_features = 6, title = "plasma", style = "plasma
 
 * **More permutations.** The standard error of $\hat\phi_i$ is
   $O(M^{-1/2})$. For tree ensembles the estimate keeps moving until `nsim` is
-  in the low hundreds; for additive models `nsim >= bg_size` is already exact.
+  in the low hundreds. With the default, `nsim = 2 * bg_size`, values are exact for models
+  with interactions up to order two. With few features, `method = "exact"` has no
+  sampling error.
 * **Background size.** `bg_size` controls how well $v(S)$ approximates the
   conditioning expectation. Larger backgrounds reduce bias at linear cost in
   predictions.
 * **Threads.** `nthreads` parallelises the reduction. Its effect is modest
-  for single-output models (the batched predict and the R-side row assembly
-  dominate) and largest for many-output classification.
+  because the predictions dominate the run time.
 
 # References
 

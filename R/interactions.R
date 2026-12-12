@@ -8,7 +8,7 @@
 ## the main effect, Phi_ii = phi_i - sum_{j != i} Phi_ij, so each row of the
 ## p x p interaction matrix sums to the SHAP value phi_i.
 
-.sv_interactions <- function(pf, object, X, bg, features, phi_mat, nsim) {
+.sv_interactions <- function(pf, object, X, bg, features, phi_mat, nsim, max_rows = 8192L) {
   n <- nrow(X)
   p <- length(features)
   if (p < 2L) stop("interactions need at least two features.", call. = FALSE)
@@ -30,38 +30,40 @@
     if (s > 0L) Smask[(m - 1L) * np + pp, others[sample.int(p - 2L, s)]] <- TRUE
   }
 
-  ## batch rows ordered (obs, sample, pair, coalition c = 1..4)
+  ## rows of one block ordered (obs, sample, pair, coalition c = 1..4)
   ##   c: 1 = S, 2 = S u {i}, 3 = S u {j}, 4 = S u {i,j}
   L <- 4L
-  N <- n * nsim * np * L
-  cc  <- rep_len(1:4, N)
-  rem <- (seq_len(N) - 1L) %/% L
-  pp  <- (rem %% np) + 1L
-  rem <- rem %/% np
-  mm  <- (rem %% nsim) + 1L
-  ii  <- (rem %/% nsim) + 1L
-  sp  <- (mm - 1L) * np + pp                    # row into Smask
-
-  batch <- bg[bg_idx[mm], , drop = FALSE]
-  rownames(batch) <- NULL
-  pi_ <- pairs[1, pp]; pj_ <- pairs[2, pp]
-  for (f in seq_len(p)) {
-    on <- Smask[cbind(sp, f)] |
-      (pi_ == f & (cc == 2L | cc == 4L)) |
-      (pj_ == f & (cc == 3L | cc == 4L))
-    if (any(on)) batch[[features[f]]][on] <- X[[features[f]]][ii[on]]
+  N1 <- nsim * np * L                           # rows per explained observation
+  block <- function(obs) {
+    N <- length(obs) * N1
+    cc  <- rep_len(1:4, N)
+    rem <- (seq_len(N) - 1L) %/% L
+    pp  <- (rem %% np) + 1L
+    rem <- rem %/% np
+    mm  <- (rem %% nsim) + 1L
+    ii  <- obs[(rem %/% nsim) + 1L]
+    sp  <- (mm - 1L) * np + pp                  # row into Smask
+    batch <- bg[bg_idx[mm], , drop = FALSE]
+    rownames(batch) <- NULL
+    pi_ <- pairs[1, pp]; pj_ <- pairs[2, pp]
+    for (f in seq_len(p)) {
+      on <- Smask[cbind(sp, f)] |
+        (pi_ == f & (cc == 2L | cc == 4L)) |
+        (pj_ == f & (cc == 3L | cc == 4L))
+      if (any(on)) batch[[features[f]]][on] <- X[[features[f]]][ii[on]]
+    }
+    preds <- as.numeric(pf(object, batch))
+    if (length(preds) != N)
+      stop("prediction callback did not return one value per row for interactions.",
+           call. = FALSE)
+    dim(preds) <- c(L, np, nsim, length(obs))
+    delta <- preds[4, , , , drop = FALSE] - preds[2, , , , drop = FALSE] -
+             preds[3, , , , drop = FALSE] + preds[1, , , , drop = FALSE]
+    dim(delta) <- c(np, nsim, length(obs))
+    apply(delta, c(1, 3), mean)                 # np x number of observations
   }
-
-  preds <- as.numeric(pf(object, batch))
-  if (length(preds) != N)
-    stop("prediction callback did not return one value per row for interactions.",
-         call. = FALSE)
-
-  dim(preds) <- c(L, np, nsim, n)
-  delta <- preds[4, , , , drop = FALSE] - preds[2, , , , drop = FALSE] -
-           preds[3, , , , drop = FALSE] + preds[1, , , , drop = FALSE]
-  dim(delta) <- c(np, nsim, n)
-  Iij <- apply(delta, c(1, 3), mean)            # np x n
+  n_blk <- max(1L, as.integer(max_rows %/% N1))
+  Iij <- do.call(cbind, lapply(split(seq_len(n), (seq_len(n) - 1L) %/% n_blk), block))
 
   Phi <- array(0, c(n, p, p))
   for (pp2 in seq_len(np)) {

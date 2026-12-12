@@ -10,41 +10,112 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
-// shap_reduce_cpp
-NumericVector shap_reduce_cpp(NumericMatrix preds, IntegerMatrix perm_order, int n_obs, int nsim, int p, int n_out, int grain_size);
-RcppExport SEXP _shapvalues_shap_reduce_cpp(SEXP predsSEXP, SEXP perm_orderSEXP, SEXP n_obsSEXP, SEXP nsimSEXP, SEXP pSEXP, SEXP n_outSEXP, SEXP grain_sizeSEXP) {
+// shap_perms_cpp
+IntegerMatrix shap_perms_cpp(int n_perm, int p, bool antithetic);
+RcppExport SEXP _shapvalues_shap_perms_cpp(SEXP n_permSEXP, SEXP pSEXP, SEXP antitheticSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericMatrix >::type preds(predsSEXP);
-    Rcpp::traits::input_parameter< IntegerMatrix >::type perm_order(perm_orderSEXP);
-    Rcpp::traits::input_parameter< int >::type n_obs(n_obsSEXP);
-    Rcpp::traits::input_parameter< int >::type nsim(nsimSEXP);
+    Rcpp::traits::input_parameter< int >::type n_perm(n_permSEXP);
     Rcpp::traits::input_parameter< int >::type p(pSEXP);
-    Rcpp::traits::input_parameter< int >::type n_out(n_outSEXP);
-    Rcpp::traits::input_parameter< int >::type grain_size(grain_sizeSEXP);
-    rcpp_result_gen = Rcpp::wrap(shap_reduce_cpp(preds, perm_order, n_obs, nsim, p, n_out, grain_size));
+    Rcpp::traits::input_parameter< bool >::type antithetic(antitheticSEXP);
+    rcpp_result_gen = Rcpp::wrap(shap_perms_cpp(n_perm, p, antithetic));
     return rcpp_result_gen;
 END_RCPP
 }
-// shap_baseline_cpp
-NumericVector shap_baseline_cpp(NumericMatrix preds, int n_obs, int nsim, int p);
-RcppExport SEXP _shapvalues_shap_baseline_cpp(SEXP predsSEXP, SEXP n_obsSEXP, SEXP nsimSEXP, SEXP pSEXP) {
+// shap_steps_cpp
+IntegerMatrix shap_steps_cpp(IntegerMatrix perm);
+RcppExport SEXP _shapvalues_shap_steps_cpp(SEXP permSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericMatrix >::type preds(predsSEXP);
-    Rcpp::traits::input_parameter< int >::type n_obs(n_obsSEXP);
-    Rcpp::traits::input_parameter< int >::type nsim(nsimSEXP);
-    Rcpp::traits::input_parameter< int >::type p(pSEXP);
-    rcpp_result_gen = Rcpp::wrap(shap_baseline_cpp(preds, n_obs, nsim, p));
+    Rcpp::traits::input_parameter< IntegerMatrix >::type perm(permSEXP);
+    rcpp_result_gen = Rcpp::wrap(shap_steps_cpp(perm));
     return rcpp_result_gen;
+END_RCPP
+}
+// shap_column_cpp
+SEXP shap_column_cpp(SEXP x, SEXP b, IntegerMatrix step, int j, IntegerVector bg_row, int first, int n, int K);
+RcppExport SEXP _shapvalues_shap_column_cpp(SEXP xSEXP, SEXP bSEXP, SEXP stepSEXP, SEXP jSEXP, SEXP bg_rowSEXP, SEXP firstSEXP, SEXP nSEXP, SEXP KSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type x(xSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type b(bSEXP);
+    Rcpp::traits::input_parameter< IntegerMatrix >::type step(stepSEXP);
+    Rcpp::traits::input_parameter< int >::type j(jSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type bg_row(bg_rowSEXP);
+    Rcpp::traits::input_parameter< int >::type first(firstSEXP);
+    Rcpp::traits::input_parameter< int >::type n(nSEXP);
+    Rcpp::traits::input_parameter< int >::type K(KSEXP);
+    rcpp_result_gen = Rcpp::wrap(shap_column_cpp(x, b, step, j, bg_row, first, n, K));
+    return rcpp_result_gen;
+END_RCPP
+}
+// shap_reduce_cpp
+void shap_reduce_cpp(NumericVector phi, NumericMatrix mid, NumericMatrix f0, NumericMatrix f1, IntegerMatrix perm, IntegerVector bg_row, int first, int n, int N, int K, int threads);
+RcppExport SEXP _shapvalues_shap_reduce_cpp(SEXP phiSEXP, SEXP midSEXP, SEXP f0SEXP, SEXP f1SEXP, SEXP permSEXP, SEXP bg_rowSEXP, SEXP firstSEXP, SEXP nSEXP, SEXP NSEXP, SEXP KSEXP, SEXP threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type phi(phiSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type mid(midSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type f0(f0SEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type f1(f1SEXP);
+    Rcpp::traits::input_parameter< IntegerMatrix >::type perm(permSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type bg_row(bg_rowSEXP);
+    Rcpp::traits::input_parameter< int >::type first(firstSEXP);
+    Rcpp::traits::input_parameter< int >::type n(nSEXP);
+    Rcpp::traits::input_parameter< int >::type N(NSEXP);
+    Rcpp::traits::input_parameter< int >::type K(KSEXP);
+    Rcpp::traits::input_parameter< int >::type threads(threadsSEXP);
+    shap_reduce_cpp(phi, mid, f0, f1, perm, bg_row, first, n, N, K, threads);
+    return R_NilValue;
+END_RCPP
+}
+// shap_exact_column_cpp
+SEXP shap_exact_column_cpp(SEXP x, SEXP b, int j, int B, double u0, int nu, int M);
+RcppExport SEXP _shapvalues_shap_exact_column_cpp(SEXP xSEXP, SEXP bSEXP, SEXP jSEXP, SEXP BSEXP, SEXP u0SEXP, SEXP nuSEXP, SEXP MSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type x(xSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type b(bSEXP);
+    Rcpp::traits::input_parameter< int >::type j(jSEXP);
+    Rcpp::traits::input_parameter< int >::type B(BSEXP);
+    Rcpp::traits::input_parameter< double >::type u0(u0SEXP);
+    Rcpp::traits::input_parameter< int >::type nu(nuSEXP);
+    Rcpp::traits::input_parameter< int >::type M(MSEXP);
+    rcpp_result_gen = Rcpp::wrap(shap_exact_column_cpp(x, b, j, B, u0, nu, M));
+    return rcpp_result_gen;
+END_RCPP
+}
+// shap_exact_reduce_cpp
+void shap_exact_reduce_cpp(NumericVector phi, NumericMatrix mid, NumericMatrix f0, NumericMatrix f1, int p, int N, int B, double u0, int nu, int M);
+RcppExport SEXP _shapvalues_shap_exact_reduce_cpp(SEXP phiSEXP, SEXP midSEXP, SEXP f0SEXP, SEXP f1SEXP, SEXP pSEXP, SEXP NSEXP, SEXP BSEXP, SEXP u0SEXP, SEXP nuSEXP, SEXP MSEXP) {
+BEGIN_RCPP
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type phi(phiSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type mid(midSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type f0(f0SEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type f1(f1SEXP);
+    Rcpp::traits::input_parameter< int >::type p(pSEXP);
+    Rcpp::traits::input_parameter< int >::type N(NSEXP);
+    Rcpp::traits::input_parameter< int >::type B(BSEXP);
+    Rcpp::traits::input_parameter< double >::type u0(u0SEXP);
+    Rcpp::traits::input_parameter< int >::type nu(nuSEXP);
+    Rcpp::traits::input_parameter< int >::type M(MSEXP);
+    shap_exact_reduce_cpp(phi, mid, f0, f1, p, N, B, u0, nu, M);
+    return R_NilValue;
 END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_shapvalues_shap_reduce_cpp", (DL_FUNC) &_shapvalues_shap_reduce_cpp, 7},
-    {"_shapvalues_shap_baseline_cpp", (DL_FUNC) &_shapvalues_shap_baseline_cpp, 4},
+    {"_shapvalues_shap_perms_cpp", (DL_FUNC) &_shapvalues_shap_perms_cpp, 3},
+    {"_shapvalues_shap_steps_cpp", (DL_FUNC) &_shapvalues_shap_steps_cpp, 1},
+    {"_shapvalues_shap_column_cpp", (DL_FUNC) &_shapvalues_shap_column_cpp, 8},
+    {"_shapvalues_shap_reduce_cpp", (DL_FUNC) &_shapvalues_shap_reduce_cpp, 11},
+    {"_shapvalues_shap_exact_column_cpp", (DL_FUNC) &_shapvalues_shap_exact_column_cpp, 7},
+    {"_shapvalues_shap_exact_reduce_cpp", (DL_FUNC) &_shapvalues_shap_exact_reduce_cpp, 10},
     {NULL, NULL, 0}
 };
 

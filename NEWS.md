@@ -1,10 +1,25 @@
 # shapvalues 0.2.0
 
-* When `nsim` is a multiple of `2 * bg_size` and `antithetic = TRUE`, a permutation and its
-  reverse now share their background row. SHAP values are then exact for models with interactions
-  up to order two, and more accurate for other models, at no extra cost. SHAP values change only
-  for these values of `nsim`. All other settings give the same values as before.
-* `?shapvalues` explains how to choose `nsim` relative to `bg_size`.
+Accuracy
+
+* When `nsim` is a multiple of twice the number of background rows and `antithetic = TRUE`, a
+  permutation and its reverse share their background row. SHAP values are then exact for models with
+  interactions up to order two, and more accurate for other models, at no extra cost.
+* `nsim` defaults to this setting (it was 50).
+* New `method = "exact"`: all subsets of the features, without sampling error, for few features.
+
+Speed and memory
+
+* The background rows and the explained rows are predicted once, not once per permutation.
+* Permutations and the rows to predict are built in C++.
+* Explained rows are processed in blocks of at most `max_rows` rows (new argument), so memory no
+  longer grows with the number of rows to predict. Interaction values use the same blocks.
+* `nthreads` applies to the call only. Before, it changed the setting of the R session.
+
+These changes modify sampled SHAP values for a given `seed`.
+
+Other changes
+
 * The returned object has a `bg_size` element, the number of background rows used, and `print()` shows it.
 * `shapvalues()` stops with a clear message when the prediction function returns the wrong number of
   rows. Before, it read outside the predictions (bug fix).
