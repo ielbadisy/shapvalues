@@ -44,7 +44,7 @@ pak::pak("ielbadisy/shapvalues")
 library(shapvalues)
 
 fit <- lm(mpg ~ ., data = mtcars)
-sv  <- shapvalues(fit, X = mtcars[, -1], bg = mtcars[, -1], nsim = 100)
+sv  <- shapvalues(fit, X = mtcars[, -1], bg = mtcars[, -1])
 sv
 ```
 
@@ -64,7 +64,7 @@ data(Boston, package = "MASS")
 rf  <- ranger::ranger(medv ~ ., data = Boston, num.trees = 400)
 pf  <- function(object, newdata) predict(object, newdata)$predictions
 svb <- shapvalues(rf, X = Boston[, -14], bg = Boston[, -14],
-                  pred_fun = pf, nsim = 60, bg_size = 200)
+                  pred_fun = pf, bg_size = 50)
 ```
 
 ## Standard plots
@@ -91,7 +91,7 @@ plot(svb, type = "dependence", feature = "rm", colour_by = "lstat")
 svi <- shapvalues(lm(mpg ~ wt * hp + disp + drat + qsec, data = mtcars),
                   mtcars[, c("wt", "hp", "disp", "drat", "qsec")],
                   mtcars[, c("wt", "hp", "disp", "drat", "qsec")],
-                  nsim = 120, interactions = TRUE)
+                  interactions = TRUE)
 plot(svi, type = "interaction", feature = "wt", interact = "hp")
 ```
 
@@ -106,7 +106,7 @@ pf  <- function(object, newdata, times) {
 }
 svs <- shapvalues(cox, veteran[, c("age", "karno", "celltype")],
                   veteran[, c("age", "karno", "celltype")], pred_fun = pf,
-                  times = c(30, 90, 180, 270, 365), task = "survival", nsim = 60)
+                  times = c(30, 90, 180, 270, 365), task = "survival", bg_size = 50)
 plot(svs, type = "surv", row = 1)
 ```
 
@@ -115,21 +115,21 @@ plot(svs, type = "surv", row = 1)
 These summarise the whole attribution vector of each observation rather than
 marginalising one feature at a time.
 
-**Compass** — each observation sits where its `|SHAP|` mass points; distance
+**Compass**: each observation sits where its `|SHAP|` mass points; distance
 from the centre is the explanation concentration `EC` in `[0, 1]`.
 
 ```{r compass, fig.height = 5.4}
 plot(svb, type = "compass")
 ```
 
-**Fingerprint** — a radial `|SHAP|` signature, here one per k-means cluster of
+**Fingerprint**: a radial `|SHAP|` signature, here one per k-means cluster of
 the SHAP profiles.
 
 ```{r fingerprint, fig.height = 3.4}
 plot(svb, type = "fingerprint", k = 4)
 ```
 
-**Pathway** — an alluvial of the top-ranked contributors: node = feature, flow
+**Pathway**: an alluvial of the top-ranked contributors: node = feature, flow
 width = observations, flow colour = the sign of the dominant contribution.
 
 ```{r pathway, fig.height = 4.4}
@@ -161,5 +161,5 @@ model) with 100 background rows and one thread:
   took about 6 to 7 times as long.
 * With 6 and 8 features, exact values took about the same time in both packages.
 * For tree ensembles, `treeshap` was faster, if path-dependent values are acceptable.
-* Memory does not grow with the number of explained rows beyond one block (`max_rows`). It was 37 MB
-  for 1,000 rows, against 22 to 26 MB for `kernelshap`.
+* The rows to predict are scored in blocks (`max_rows`), so their memory stays bounded. For 1,000
+  explained rows, the extra memory was 37 MB, against 22 to 26 MB for `kernelshap`.

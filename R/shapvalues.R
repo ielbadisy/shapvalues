@@ -22,7 +22,8 @@
 #' the probability scale.
 #'
 #' The background rows and the explained rows are predicted once, so one explained row costs
-#' about `nsim * (p - 1)` predictions for `p` features.
+#' about `nsim * (p - 1)` predictions for `p` features, or `nsim * p` when `features` leaves out
+#' some columns.
 #'
 #' @param object A fitted model, or a function. If a function is supplied it is
 #'   used directly as the prediction callback (see `pred_fun`) and `X` becomes
@@ -43,7 +44,8 @@
 #'   the error further, for example four times this value.
 #' @param method `"permutation"` samples feature orders. `"exact"` evaluates all subsets of the
 #'   features over all background rows, without sampling error. Its cost doubles with each
-#'   feature, so it suits up to about 10 features (at most 16). It ignores `nsim`.
+#'   feature, so it suits up to about 10 features (at most 16). It ignores `nsim`, except for
+#'   `interactions`, which are always sampled.
 #' @param task One of `"auto"`, `"regression"`, `"classification"`,
 #'   `"survival"`. `"auto"` inspects a probe prediction and the `times`
 #'   argument.
@@ -53,18 +55,19 @@
 #'   when `bg` has fewer.
 #' @param antithetic If `TRUE`, permutations are drawn in reversed pairs to
 #'   reduce variance (`nsim` is rounded up to an even number). A pair shares its
-#'   background row when `nsim` is a multiple of `2 * bg_size`.
+#'   background row when `nsim` is a multiple of twice the number of background rows used.
 #' @param interactions If `TRUE`, also estimate the pairwise SHAP interaction
 #'   matrix (one `n_feature x n_feature` matrix per explained row, stored in
 #'   `$interactions`). Single-output models only; costs `O(n_feature^2)` more
 #'   predictions.
-#' @param nthreads Number of C++ threads for the reduction. `NULL` uses the
+#' @param nthreads Number of C++ threads for the reduction, a small part of the run time. `NULL` uses the
 #'   'RcppParallel' default.
 #' @param seed Optional integer seed for permutation and background sampling.
 #' @param verbose If `TRUE`, report the number of rows scored and timing.
 #' @param max_rows Largest number of rows passed to the prediction function at once.
-#'   Explained rows are processed in blocks of at most this size, with at least one
-#'   explained row per block. It limits memory use and does not change the results.
+#'   A block holds at least one explained row (for `method = "exact"`, one pair of an
+#'   explained and a background row), even if this takes more rows. It limits the memory used for
+#'   the rows to predict and does not change the results.
 #'
 #' @return An object of class `"shapvalues"`: a list with
 #'   \item{phi}{numeric array `n_obs x n_feature x n_output` of attributions
@@ -145,12 +148,14 @@ shapvalues <- function(object, X, bg = NULL, pred_fun = NULL, features = NULL,
   ends <- bg[used, , drop = FALSE]
   if (all_cols) ends <- rbind(ends, X[names(bg)])
   rownames(ends) <- NULL
-  det <- predict1(ends)
-  task <- det$task; n_out <- ncol(det$preds)
-  f0 <- det$preds[seq_along(used), , drop = FALSE]
-  f1 <- det$preds[-seq_along(used), , drop = FALSE]
+  k <- ceiling(nrow(ends) / max(max_rows, 2))     # blocks of about equal size, so none has a single row
+  dets <- lapply(split(seq_len(nrow(ends)), floor((seq_len(nrow(ends)) - 1) * k / nrow(ends))),
+                 function(i) predict1(ends[i, , drop = FALSE]))
+  task <- dets[[1L]]$task; preds <- do.call(rbind, lapply(dets, `[[`, "preds")); n_out <- ncol(preds)
+  f0 <- preds[seq_along(used), , drop = FALSE]
+  f1 <- preds[-seq_along(used), , drop = FALSE]
 
-  out_names <- .sv_output_names(det$preds, task, times)
+  out_names <- .sv_output_names(preds, task, times)
   phi <- numeric(n_obs * p * n_out)
   bgu <- bg[used, , drop = FALSE]
   ## unit: what is never split between two calls, an explained row (permutation) or a pair of an

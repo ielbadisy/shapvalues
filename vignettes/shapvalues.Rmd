@@ -41,9 +41,9 @@ Strumbelj and Kononenko (2014). Two implementation choices make it fast:
 
 1. the rows to predict are built in C++ and scored in **blocks** of at most
    `max_rows` rows, so the per-call overhead of the model is paid a few times
-   instead of thousands of times, and memory use stays bounded;
-2. the marginal-contribution reduction over those predictions runs in
-   **parallel C++** via `RcppParallel`.
+   instead of thousands of times, and the memory for these rows stays bounded,
+2. the background rows and the explained rows are **predicted once**, and each
+   permutation uses one background row, so few predictions are needed.
 
 The same background rows are reused across all explained observations, which
 makes the Monte Carlo estimate satisfy *local accuracy* exactly (up to
@@ -112,11 +112,11 @@ conditioning expectation. Two details in the implementation:
 * **Antithetic permutations** (`antithetic = TRUE`). Permutations are drawn
   in reversed pairs $(\pi, \pi^{\text{rev}})$. The two orderings are
   negatively correlated, which lowers the variance of $\hat\phi_i$ at no
-  extra model calls; `nsim` is rounded up to an even number.
+  extra model calls. `nsim` is rounded up to an even number.
 
 For an additive model $f(x) = \beta_0 + \sum_j g_j(x_j)$ the estimator is
-*exact* for any single permutation, so with `nsim >= bg_size` the result
-matches the closed form to machine precision.
+*exact* for any single permutation, so when `nsim` is a multiple of the
+number of background rows used, the result matches the closed form to machine precision.
 
 ## Cost and batching
 
@@ -133,7 +133,7 @@ outputs for multi-output models) with `nthreads` threads.
 library(shapvalues)
 
 fit <- lm(mpg ~ ., data = mtcars)
-sv  <- shapvalues(fit, X = mtcars[, -1], bg = mtcars[, -1], nsim = 100)
+sv  <- shapvalues(fit, X = mtcars[, -1], bg = mtcars[, -1])
 sv
 ```
 
@@ -173,24 +173,24 @@ rf  <- ranger::ranger(medv ~ ., data = Boston, num.trees = 400)
 pf  <- function(object, newdata) predict(object, newdata)$predictions
 expl <- Boston[sample(nrow(Boston), 150), ]        # rows to explain
 svb  <- shapvalues(rf, X = expl[, -14], bg = Boston[, -14],
-                   pred_fun = pf, nsim = 60, bg_size = 200)
+                   pred_fun = pf, bg_size = 50)
 ```
 
-**Beeswarm** — one point per observation and feature, positioned by its SHAP
+**Beeswarm**: one point per observation and feature, positioned by its SHAP
 value and coloured by the (scaled) feature value.
 
 ```{r beeswarm, eval = have_gallery}
 plot(svb, type = "beeswarm")
 ```
 
-**Importance** — features ranked by mean absolute SHAP,
+**Importance**: features ranked by mean absolute SHAP,
 $\frac{1}{n}\sum_{k=1}^{n} |\phi_{ki}|$.
 
 ```{r importance, eval = have_gallery, fig.height = 3.4}
 plot(svb, type = "importance")
 ```
 
-**Waterfall** — the additive decomposition for one row: starting at the
+**Waterfall**: the additive decomposition for one row: starting at the
 baseline $\mathbb{E}_z[f(z)]$, each bar adds one $\phi_{ki}$ and the total
 lands on $f(x_k)$.
 
@@ -198,7 +198,7 @@ lands on $f(x_k)$.
 plot(svb, type = "waterfall", row = 1)
 ```
 
-**Dependence** — $\phi_{ki}$ against the value of feature $i$, optionally
+**Dependence**: $\phi_{ki}$ against the value of feature $i$, optionally
 coloured by a second feature to expose interactions.
 
 ```{r dependence, eval = have_gallery}
@@ -233,7 +233,7 @@ svi <- shapvalues(
   lm(mpg ~ wt * hp + disp + drat + qsec, data = mtcars),
   mtcars[, c("wt", "hp", "disp", "drat", "qsec")],
   mtcars[, c("wt", "hp", "disp", "drat", "qsec")],
-  nsim = 120, interactions = TRUE
+  interactions = TRUE
 )
 dim(svi$interactions)
 round(svi$interactions[1, , ], 3)
@@ -268,7 +268,7 @@ pf_surv <- function(object, newdata, times) {
 svs <- shapvalues(cox, veteran[, c("age", "karno", "celltype")],
                   veteran[, c("age", "karno", "celltype")],
                   pred_fun = pf_surv, times = c(30, 90, 180, 270, 365),
-                  task = "survival", nsim = 60)
+                  task = "survival", bg_size = 50)
 plot(svs, type = "surv", row = 1)
 ```
 
@@ -287,8 +287,8 @@ C_k \;=\; \frac{\sum_{i} |\phi_{ki}|\, u_i}{\sum_{i} |\phi_{ki}|},
 EC_k \;=\; \lVert C_k \rVert \in [0, 1].
 $$
 $EC_k$ near $1$ means the prediction is driven by one coherent direction in
-feature space; near $0$ means many competing contributions. `svconcentration()`
-returns the coordinates, the angle, the dominant feature and $EC$;
+feature space. Near $0$ means many competing contributions. `svconcentration()`
+returns the coordinates, the angle, the dominant feature and $EC$, and
 `plot(type = "compass")` draws each observation as a point at $C_k$.
 
 ```{r compass, eval = have_gallery, fig.height = 5}
