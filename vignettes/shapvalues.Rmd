@@ -39,9 +39,10 @@ analysis with time-dependent attributions.
 The estimator is the sampling (permutation) estimator of
 Strumbelj and Kononenko (2014). Two implementation choices make it fast:
 
-1. the rows to predict are built in C++ and scored in **blocks** of at most
-   `max_rows` rows, so the per-call overhead of the model is paid a few times
-   instead of thousands of times, and the memory for these rows stays bounded,
+1. the rows to predict are built in C++ and scored in **blocks** of
+   about `max_rows` rows, so the per-call overhead of the model is paid a few times
+   instead of thousands of times, and the size of a block does not
+   depend on the number of explained rows,
 2. the background rows and the explained rows are **predicted once**, and each
    permutation uses one background row, so few predictions are needed.
 
@@ -122,8 +123,8 @@ number of background rows used, the result matches the closed form to machine pr
 
 The first and last step of every permutation, the background row and the explained
 row, are predicted once. One explained observation then costs $M (p - 1)$ predictions.
-`shapvalues` builds these rows for many observations at once, in blocks of at most
-`max_rows` rows, and calls `pred_fun` once per block. The C++ reduction then forms the $M$ telescoping differences
+`shapvalues` builds these rows for many observations at once, in blocks of about
+`max_rows` rows (more if a single observation needs more), and calls `pred_fun` once per block. The C++ reduction then forms the $M$ telescoping differences
 per observation and averages them, parallelised over observations (and over
 outputs for multi-output models) with `nthreads` threads.
 
