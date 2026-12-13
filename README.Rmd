@@ -157,9 +157,10 @@ model) with 100 background rows and one thread:
 
 * With 10 and 14 features, `nsim = 800` reached similar or lower error than the default settings of
   `kernelshap`, which took about 2 to 11 times as long.
-* For survival curves of a boosted Cox model, similar error needed `nsim = 3200`. `kernelshap` then
-  took about 6 to 7 times as long.
+* For survival curves of a boosted Cox model, `nsim = 3200` gave slightly higher error
+  than `kernelshap`, which took about 5 to 7 times as long. With `nsim = 6400` the error was lower in
+  most data sets, and `kernelshap` took about 3 times as long.
 * With 6 and 8 features, exact values took about the same time in both packages.
 * For tree ensembles, `treeshap` was faster, if path-dependent values are acceptable.
-* The rows to predict are scored in blocks (`max_rows`), so their memory stays bounded. For 1,000
-  explained rows, the extra memory was 37 MB, against 22 to 26 MB for `kernelshap`.
+* The rows to predict are scored in blocks (`max_rows`), whose size does not depend on the number
+  of explained rows. For 1,000 explained rows and one output, the extra memory was 37 MB, against 22 to 26 MB for `kernelshap`.

@@ -36,6 +36,8 @@
 #'   matrix with one column per class (classification) or per time point
 #'   (survival). If `NULL`, a callback is chosen from the class of `object`
 #'   (`lm`, `glm`, `ranger`, `xgb.Booster`) or falls back to `stats::predict`.
+#'   It must be deterministic, and the prediction of a row must not depend on the other rows
+#'   of `newdata`.
 #' @param features Character vector of columns in `X` to attribute. Defaults to
 #'   all columns of `X`. For survival (`times` or `task` set), columns named `time`,
 #'   `status`, `event`, or `Surv` are left out.
@@ -64,15 +66,17 @@
 #'   'RcppParallel' default.
 #' @param seed Optional integer seed for permutation and background sampling.
 #' @param verbose If `TRUE`, report the number of rows scored and timing.
-#' @param max_rows Largest number of rows passed to the prediction function at once.
+#' @param max_rows Target for the number of rows passed to the prediction function at once.
 #'   A block holds at least one explained row (for `method = "exact"`, one pair of an
-#'   explained and a background row), even if this takes more rows. It limits the memory used for
+#'   explained and a background row), and is larger than `max_rows` when that unit needs more rows:
+#'   `nsim * (p - 1)` rows, or `2^p - 2`. It limits the memory used for
 #'   the rows to predict and does not change the results.
 #'
 #' @return An object of class `"shapvalues"`: a list with
 #'   \item{phi}{numeric array `n_obs x n_feature x n_output` of attributions
 #'     (a `n_obs x n_feature` matrix, also for a single row, when `n_output == 1`).}
-#'   \item{baseline}{length-`n_output` vector `E[f(x)]` over the background.}
+#'   \item{baseline}{length-`n_output` vector, the mean prediction over the background rows. Rows are
+#'     weighted by their number of uses when `nsim` is not a multiple of the number of rows.}
 #'   \item{prediction}{`n_obs x n_output` matrix of model predictions for `X`.}
 #'   \item{feature_values}{the explained rows, `X[, features]`.}
 #'   \item{bg_size}{number of background rows used.}

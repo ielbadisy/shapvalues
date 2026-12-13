@@ -12,7 +12,7 @@ Speed and memory
 
 * The background rows and the explained rows are predicted once, not once per permutation.
 * Permutations and the rows to predict are built in C++.
-* Explained rows are processed in blocks of at most `max_rows` rows (new argument), so the
+* Explained rows are processed in blocks of about `max_rows` rows (new argument), so the
   memory for rows to predict no longer grows with the number of explained rows. Interaction values
   are also computed in blocks of this size.
 * `nthreads` applies to the call only. Before, it changed the setting of the R session.
