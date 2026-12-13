@@ -39,10 +39,9 @@ analysis with time-dependent attributions.
 The estimator is the sampling (permutation) estimator of
 Strumbelj and Kononenko (2014). Two implementation choices make it fast:
 
-1. every coalition prediction needed for a batch of observations is assembled
-   into **one data frame and scored in a single call** to the prediction
-   callback, so the per-call overhead of the model is paid once instead of
-   thousands of times;
+1. the rows to predict are built in C++ and scored in **blocks** of at most
+   `max_rows` rows, so the per-call overhead of the model is paid a few times
+   instead of thousands of times, and memory use stays bounded;
 2. the marginal-contribution reduction over those predictions runs in
    **parallel C++** via `RcppParallel`.
 
