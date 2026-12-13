@@ -294,3 +294,13 @@ test_that("permutations are valid, uniform, and come in reversed pairs", {
   expect_gt(chisq.test(table(apply(o[, c(TRUE, FALSE)], 2, paste, collapse = "")))$p.value, 0.001)
   expect_identical(shapvalues:::shap_perms_cpp(2L, 1L, TRUE), matrix(0L, 1, 2))
 })
+
+test_that("background and explained rows are predicted in blocks of at most max_rows rows", {
+  n <- integer()
+  f <- function(object, newdata) { n <<- c(n, nrow(newdata)); newdata$a * newdata$b + newdata$c }
+  set.seed(1); d <- as.data.frame(matrix(rnorm(300), 100, dimnames = list(NULL, c("a", "b", "c"))))
+  s1 <- shapvalues(f, d, d, bg_size = 5, seed = 1, max_rows = 20)
+  expect_lte(max(n), 20)
+  expect_equal(s1$phi, shapvalues(f, d, d, bg_size = 5, seed = 1)$phi)
+  expect_equal(s1$prediction[, 1], d$a * d$b + d$c)
+})

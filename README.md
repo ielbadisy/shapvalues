@@ -34,25 +34,25 @@ pak::pak("ielbadisy/shapvalues")
 library(shapvalues)
 
 fit <- lm(mpg ~ ., data = mtcars)
-sv  <- shapvalues(fit, X = mtcars[, -1], bg = mtcars[, -1], nsim = 100)
+sv  <- shapvalues(fit, X = mtcars[, -1], bg = mtcars[, -1])
 sv
 #> <shapvalues>
 #>   task     : regression
-#>   method   : permutation (nsim = 100, 32 background rows)
+#>   method   : permutation (nsim = 64, 32 background rows)
 #>   explained: 32 obs x 10 features
 #>   top features by mean|SHAP|:
-#>     wt                   2.717
-#>     disp                 1.45
-#>     am                   1.218
+#>     wt                   2.713
+#>     disp                 1.451
+#>     am                   1.216
 #>     hp                   1.213
-#>     qsec                 1.129
+#>     qsec                 1.13
 ```
 
 Local accuracy holds exactly for the Monte Carlo estimate:
 
 ``` r
 max(abs(rowSums(sv$phi) + sv$baseline - sv$prediction[, 1]))
-#> [1] 7.105427e-15
+#> [1] 5.329071e-15
 ```
 
 ## A larger model for the gallery
@@ -65,7 +65,7 @@ data(Boston, package = "MASS")
 rf  <- ranger::ranger(medv ~ ., data = Boston, num.trees = 400)
 pf  <- function(object, newdata) predict(object, newdata)$predictions
 svb <- shapvalues(rf, X = Boston[, -14], bg = Boston[, -14],
-                  pred_fun = pf, nsim = 60, bg_size = 200)
+                  pred_fun = pf, bg_size = 50)
 ```
 
 ## Standard plots
@@ -100,7 +100,7 @@ plot(svb, type = "dependence", feature = "rm", colour_by = "lstat")
 svi <- shapvalues(lm(mpg ~ wt * hp + disp + drat + qsec, data = mtcars),
                   mtcars[, c("wt", "hp", "disp", "drat", "qsec")],
                   mtcars[, c("wt", "hp", "disp", "drat", "qsec")],
-                  nsim = 120, interactions = TRUE)
+                  interactions = TRUE)
 plot(svi, type = "interaction", feature = "wt", interact = "hp")
 ```
 
@@ -117,7 +117,7 @@ pf  <- function(object, newdata, times) {
 }
 svs <- shapvalues(cox, veteran[, c("age", "karno", "celltype")],
                   veteran[, c("age", "karno", "celltype")], pred_fun = pf,
-                  times = c(30, 90, 180, 270, 365), task = "survival", nsim = 60)
+                  times = c(30, 90, 180, 270, 365), task = "survival", bg_size = 50)
 plot(svs, type = "surv", row = 1)
 ```
 
@@ -128,7 +128,7 @@ plot(svs, type = "surv", row = 1)
 These summarise the whole attribution vector of each observation rather
 than marginalising one feature at a time.
 
-**Compass** — each observation sits where its `|SHAP|` mass points;
+**Compass**: each observation sits where its `|SHAP|` mass points;
 distance from the centre is the explanation concentration `EC` in
 `[0, 1]`.
 
@@ -138,7 +138,7 @@ plot(svb, type = "compass")
 
 <img src="man/figures/README-compass-1.png" alt="" width="100%" />
 
-**Fingerprint** — a radial `|SHAP|` signature, here one per k-means
+**Fingerprint**: a radial `|SHAP|` signature, here one per k-means
 cluster of the SHAP profiles.
 
 ``` r
@@ -147,9 +147,9 @@ plot(svb, type = "fingerprint", k = 4)
 
 <img src="man/figures/README-fingerprint-1.png" alt="" width="100%" />
 
-**Pathway** — an alluvial of the top-ranked contributors: node =
-feature, flow width = observations, flow colour = the sign of the
-dominant contribution.
+**Pathway**: an alluvial of the top-ranked contributors: node = feature,
+flow width = observations, flow colour = the sign of the dominant
+contribution.
 
 ``` r
 plot(svb, type = "pathway", rank = 3)
@@ -189,6 +189,6 @@ one thread:
   packages.
 - For tree ensembles, `treeshap` was faster, if path-dependent values
   are acceptable.
-- Memory does not grow with the number of explained rows beyond one
-  block (`max_rows`). It was 37 MB for 1,000 rows, against 22 to 26 MB
-  for `kernelshap`.
+- The rows to predict are scored in blocks (`max_rows`), so their memory
+  stays bounded. For 1,000 explained rows, the extra memory was 37 MB,
+  against 22 to 26 MB for `kernelshap`.

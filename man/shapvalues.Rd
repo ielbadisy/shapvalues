@@ -49,7 +49,8 @@ the error further, for example four times this value.}
 
 \item{method}{`"permutation"` samples feature orders. `"exact"` evaluates all subsets of the
 features over all background rows, without sampling error. Its cost doubles with each
-feature, so it suits up to about 10 features (at most 16). It ignores `nsim`.}
+feature, so it suits up to about 10 features (at most 16). It ignores `nsim`, except for
+`interactions`, which are always sampled.}
 
 \item{task}{One of `"auto"`, `"regression"`, `"classification"`,
 `"survival"`. `"auto"` inspects a probe prediction and the `times`
@@ -63,14 +64,14 @@ when `bg` has fewer.}
 
 \item{antithetic}{If `TRUE`, permutations are drawn in reversed pairs to
 reduce variance (`nsim` is rounded up to an even number). A pair shares its
-background row when `nsim` is a multiple of `2 * bg_size`.}
+background row when `nsim` is a multiple of twice the number of background rows used.}
 
 \item{interactions}{If `TRUE`, also estimate the pairwise SHAP interaction
 matrix (one `n_feature x n_feature` matrix per explained row, stored in
 `$interactions`). Single-output models only; costs `O(n_feature^2)` more
 predictions.}
 
-\item{nthreads}{Number of C++ threads for the reduction. `NULL` uses the
+\item{nthreads}{Number of C++ threads for the reduction, a small part of the run time. `NULL` uses the
 'RcppParallel' default.}
 
 \item{seed}{Optional integer seed for permutation and background sampling.}
@@ -78,8 +79,9 @@ predictions.}
 \item{verbose}{If `TRUE`, report the number of rows scored and timing.}
 
 \item{max_rows}{Largest number of rows passed to the prediction function at once.
-Explained rows are processed in blocks of at most this size, with at least one
-explained row per block. It limits memory use and does not change the results.}
+A block holds at least one explained row (for `method = "exact"`, one pair of an
+explained and a background row), even if this takes more rows. It limits the memory used for
+the rows to predict and does not change the results.}
 }
 \value{
 An object of class `"shapvalues"`: a list with
@@ -115,7 +117,8 @@ A logistic regression without interactions is additive on the log-odds scale, no
 the probability scale.
 
 The background rows and the explained rows are predicted once, so one explained row costs
-about `nsim * (p - 1)` predictions for `p` features.
+about `nsim * (p - 1)` predictions for `p` features, or `nsim * p` when `features` leaves out
+some columns.
 }
 \examples{
 fit <- lm(mpg ~ ., data = mtcars)
