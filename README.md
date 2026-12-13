@@ -171,17 +171,24 @@ plot(svb, type = "beeswarm", max_features = 6, title = "style = \"plasma\"", sty
 
 ## Speed and accuracy
 
-With `nsim = 2 * bg_size`, SHAP values are exact for models with
-interactions up to order two. We compared packages on three models
-(gradient boosting, a neural network, and a parametric survival model)
-with 10 and 14 features, 100 background rows, and one thread:
+With the default `nsim`, twice the number of background rows, SHAP
+values are exact for models with interactions up to order two. A larger
+`nsim` reduces the error for other models, and `method = "exact"`
+removes it when there are few features.
 
-- The default settings of `kernelshap` took about 3 to 11 times as long.
-  Their error was similar for two models, and lower for the neural
-  network.
-- With up to about eight features, `kernelshap` gives exact values in
-  similar time. Prefer it there.
-- For tree ensembles, `treeshap` is faster, if path-dependent values are
-  acceptable.
-- Memory grows with the number of explained rows. Explain large data in
-  blocks, with the same `bg` and `seed`.
+We compared packages on three models (gradient boosting, a neural
+network, and a parametric survival model) with 100 background rows and
+one thread:
+
+- With 10 and 14 features, `nsim = 800` reached similar or lower error
+  than the default settings of `kernelshap`, which took about 2 to 11
+  times as long.
+- For survival curves of a boosted Cox model, similar error needed
+  `nsim = 3200`. `kernelshap` then took about 6 to 7 times as long.
+- With 6 and 8 features, exact values took about the same time in both
+  packages.
+- For tree ensembles, `treeshap` was faster, if path-dependent values
+  are acceptable.
+- Memory does not grow with the number of explained rows beyond one
+  block (`max_rows`). It was 37 MB for 1,000 rows, against 22 to 26 MB
+  for `kernelshap`.
