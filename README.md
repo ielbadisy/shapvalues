@@ -1,7 +1,7 @@
 
 <!-- README.md is generated from README.Rmd. Please edit that file -->
 
-# shapvalues
+# shapvalues <img src="man/figures/logo.png" align="right" height="139" alt="shapvalues hex logo: a star anise fruit" />
 
 <!-- badges: start -->
 
