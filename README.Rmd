@@ -14,7 +14,7 @@ options(width = 90)
 set.seed(1)
 ```
 
-# shapvalues
+# shapvalues <img src="man/figures/logo.png" align="right" height="139" alt="shapvalues hex logo: a star anise fruit" />
 
 <!-- badges: start -->
 [![Lifecycle: experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
